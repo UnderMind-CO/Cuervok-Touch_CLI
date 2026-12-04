@@ -46,6 +46,13 @@ try {
   parseFile(path.join(process.cwd(), '.env'))
   parseFile(path.join(__dirname, '..', '.env'))
   parseFile(path.join(__dirname, '..', '..', '.env'))
+  // env.production viaja dentro del asar (build.mjs lo copia a dist/): es la
+  // fuente de dominios reales en el cliente instalado. Va DESPUÉS de .env a
+  // propósito — en dev el .env local (localhost) gana; en packaged no hay
+  // .env y este archivo es el que resuelve CUV_SERVER_URL/DOFEMU_BASE.
+  parseFile(path.join(process.cwd(), 'env.production'))
+  parseFile(path.join(__dirname, '..', 'env.production'))
+  parseFile(path.join(__dirname, '..', '..', 'env.production'))
 } catch {
   /* a missing/unreadable .env is fine — defaults apply */
 }

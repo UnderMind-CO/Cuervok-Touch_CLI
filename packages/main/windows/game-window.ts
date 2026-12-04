@@ -41,6 +41,12 @@ const PRIMUS_JS_URL = `${LOCAL_SERVER_ORIGIN}/game/build/primus.js`
 // Set CUV_SERVER_URL env var to point to VPS (e.g. https://yourdomain.com)
 const WEBRETRO_ORIGIN = process.env.CUV_SERVER_URL || 'http://localhost:3001'
 
+// Emulator (Auth) base URL — remote/beta installs set DOFEMU_BASE (or
+// CUV_SERVER_URL) to the public WSS endpoint (e.g. https://play-cuervok.fun)
+// so config.json, HAAPI, /api/data and both WebSockets go through Cloudflare
+// instead of localhost. Default keeps the local dev layout untouched.
+const EMU_BASE = (process.env.DOFEMU_BASE || process.env.CUV_SERVER_URL || 'http://localhost:3000').replace(/\/+$/, '')
+
 // Native-login mode (server-driven): the emulator's config.json flag
 // webAuth.requireWebPlatformAuth === false means the deploy has NO web
 // platform (beta/self-hosted) — /login/ankama must open the LOCAL native
@@ -358,7 +364,7 @@ export class GameWindow extends EventEmitter {
     try {
       let serverVersion = ''
       try {
-        const res = await fetch('http://localhost:3000/api/assetsVersions.json', {
+        const res = await fetch(`${EMU_BASE}/api/assetsVersions.json`, {
           signal: AbortSignal.timeout(5000)
         })
         if (res.ok) {
@@ -513,8 +519,8 @@ export class GameWindow extends EventEmitter {
       try { fs.writeFileSync(indexPath, indexHtml) } catch (err) { /* best-effort */ }
       }
 
-      if (!indexHtml.includes('$_configBoot_v6')) {
-        // v6: requests config.json with the language SAVED by the game's login
+      if (!indexHtml.includes('$_configBoot_v8')) {
+        // v7: requests config.json with the language SAVED by the game's login
         // language selector instead of the hardcoded "es", so the session
         // boots in the language the user picked. Content localization rides on
         // /data/map?lang=X and the client's per-language static-data caches
@@ -531,15 +537,48 @@ export class GameWindow extends EventEmitter {
         // the session on the fallback config. The fallback dataUrl points at the
         // emulator (/api) — NOT at 127.0.0.1:8765/data, which has no route and
         // makes staticContent fail with 404 ("No es/en dictionary").
+        // Remote installs: the emu's config.json rewrites assetsUrl/uiUrl to
+        // the WEB edition paths (play-cuervok.fun/<prefix>/assets) — the
+        // desktop client must keep its LOCAL asset proxy (CDN + custom
+        // mirror) instead, same values as data/config.json defaults.
+        const desktopAssetOverride = EMU_BASE !== 'http://localhost:3000'
+          ? `c.assetsUrl='${LOCAL_SERVER_ORIGIN}/assets';c.uiUrl='${LOCAL_SERVER_ORIGIN}/assets-ui';`
+          : ''
         const boot = `
-<script>$_configBoot_v6=true;
+<script>$_configBoot_v8=true;
 (function(){var _bootStarted=false;function _boot(){if(_bootStarted)return;_bootStarted=true;if(window.initDofus)window.initDofus()}
+// v8: multi-tab storage isolation. Every game iframe carries ?id=<tabId>;
+// all tabs share one origin (and thus one localStorage/sessionStorage), so
+// the game's HAAPI credentials (HAAPI_KEY/HAAPI_ACCOUNTID), the data-loader
+// manifest keys (loader._id+"_manifest"/"_last_update_files") and prefs
+// ("dofus.1") collided between tabs — the 2nd tab auto-logged with the 1st
+// tab's account and stalled in cache verification. Scope every Storage key
+// per tab by prefixing it. Storage.prototype is per-realm, so this patch
+// only affects THIS iframe.
+try{var _sm=location.search.match(/[?&]id=([^&]+)/),_tid=_sm?decodeURIComponent(_sm[1]):'';
+if(_tid){var _pre=_tid+'\u0001';
+var _SP=window.Storage&&window.Storage.prototype;
+if(_SP&&!_SP.__cuervokTabScoped){
+Object.defineProperty(_SP,'__cuervokTabScoped',{value:1,configurable:true});
+var _g=_SP.getItem,_s=_SP.setItem,_r=_SP.removeItem,_k=_SP.key;
+var _own=function(i){var c=0;for(var j=0;;j++){var k=_k.call(this,j);if(k===null)return null;if(k.lastIndexOf(_pre,0)===0){if(c===i)return k.substring(_pre.length);c++}}};
+_SP.getItem=function(k){return _g.call(this,_pre+String(k))};
+_SP.setItem=function(k,v){return _s.call(this,_pre+String(k),String(v))};
+_SP.removeItem=function(k){return _r.call(this,_pre+String(k))};
+_SP.key=function(i){return _own.call(this,i)};
+_SP.clear=function(){var ks=[];for(var j=0;;j++){var k=_k.call(this,j);if(k===null)break;if(k.lastIndexOf(_pre,0)===0)ks.push(k)}for(var m=0;m<ks.length;m++)_r.call(this,ks[m])};
+var _ld=Object.getOwnPropertyDescriptor(_SP,'length');
+if(_ld&&_ld.get)Object.defineProperty(_SP,'length',{configurable:true,get:function(){var n=0;for(var j=0;;j++){var k=_k.call(this,j);if(k===null)break;if(k.lastIndexOf(_pre,0)===0)n++}return n}})}}}catch(e){}
+// v7: r() in script.js resolves the socket/config base as
+// window.appInfo.server || "http://localhost:3000". Remote installs must
+// point it at the emulator or the login socket dials localhost:3000.
+try{window.appInfo=window.appInfo||{};window.appInfo.server='${EMU_BASE}'}catch(e){}
 function _tryBoot(){if(window.Config)_boot()}
 function _savedLang(){var def='es';try{var raw=window.localStorage&&window.localStorage.getItem('dofus.1');if(!raw)return def;var prefs=JSON.parse(raw);if(prefs&&prefs.prefs)prefs=prefs.prefs;var all=null,last=null;for(var k in prefs){if(/#lang$/.test(k)){var v=prefs[k];if(typeof v==='string'&&/^[a-z]{2}$/.test(v)){if(k==='all#lang'||k.indexOf('#all#lang')>=0)all=v;last=v}}}return all||last||def}catch(e){return def}}
-function _useFallback(){if(!window.Config){window.Config={language:_savedLang(),assetsUrl:'http://127.0.0.1:8765/assets/',dataUrl:'http://localhost:3000/api'}}clearInterval(_p);_boot()}
+function _useFallback(){if(!window.Config){window.Config={language:_savedLang(),assetsUrl:'http://127.0.0.1:8765/assets/',dataUrl:'${EMU_BASE}/api'}}clearInterval(_p);_boot()}
 if(window.Config){_boot();return}
 var _p=setInterval(_tryBoot,50),_tries=0
-function _fetchConfig(){fetch('http://localhost:3000/config.json?lang='+_savedLang(),{signal:AbortSignal.timeout(4e3)}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(c){if(c){window.Config=c;clearInterval(_p);_boot()}}).catch(function(e){_tries++;if(_tries<15)setTimeout(_fetchConfig,2e3);else{console.warn('Config fetch failed, using fallback config:',e&&e.message);_useFallback()}})}
+function _fetchConfig(){fetch('${EMU_BASE}/config.json?lang='+_savedLang(),{signal:AbortSignal.timeout(1e4)}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(c){if(c){${desktopAssetOverride}window.Config=c;if(c.server){try{window.appInfo=window.appInfo||{};window.appInfo.server=c.server}catch(e){}}clearInterval(_p);_boot()}}).catch(function(e){_tries++;if(_tries<15)setTimeout(_fetchConfig,2e3);else{console.warn('Config fetch failed, using fallback config:',e&&e.message);_useFallback()}})}
 _fetchConfig()})();
 </script>`
         if (indexHtml.includes('</body>')) {
@@ -550,7 +589,7 @@ _fetchConfig()})();
           indexHtml += boot
         }
         fs.writeFileSync(indexPath, indexHtml)
-        logger.info('Patched game index.html: auto-boot initDofus with saved language (v5)')
+        logger.info('Patched game index.html: auto-boot initDofus with saved language + per-tab storage scope (v8)')
       }
 
     }
@@ -656,6 +695,18 @@ _fetchConfig()})();
         name: '$_baseWindowClass',
         re: /e\.exports=n,n\.prototype\.defaultOpenAction=function\(\)\{\}/,
         template: (m) => `window.$_baseWindowClass=n,${m[0]}`
+      },
+      {
+        // Expose the quest step reward calculators module (calculateStepXpRatio
+        // / calculateStepKamasRatio / calculateAchievementXp) so fixes.js can
+        // honour xpFixed/kamasFixed absolute rewards written by the quest-editor
+        // (official steps only carry ratios; fixed values are a Cuervo custom).
+        // Anchor: unique `t.calculateStepKamasRatio=function` of the module —
+        // `t` is the module exports object, fully populated a few statements
+        // later, so exposing the reference early is enough.
+        name: '$_questRewardsModule',
+        re: /t\.calculateStepKamasRatio=function/,
+        template: (m) => `window.$_questRewardsModule=t,${m[0]}`
       },
       {
         // Expose the EmblemLogo canvas class (module 450) so fixes.js can
@@ -1006,9 +1057,9 @@ _fetchConfig()})();
       // to localhost:3000. Note: that also makes r() + "/build/primus.js"
       // point at the emulator, which no longer serves primus.js — the request
       // interceptor redirects that single URL to the client's local copy.
-      { from: /https:\/\/dt-proxy-production-login\.ankama-games\.com/g, to: 'http://localhost:3000', label: 'login server → localhost:3000' },
+      { from: /https:\/\/dt-proxy-production-login\.ankama-games\.com/g, to: EMU_BASE, label: `login server → ${EMU_BASE}` },
       // HAAPI session server
-      { from: /https:\/\/sessionserver\.ankama\.com/g, to: 'http://localhost:3000', label: 'session server → localhost:3000' },
+      { from: /https:\/\/sessionserver\.ankama\.com/g, to: EMU_BASE, label: `session server → ${EMU_BASE}` },
     ]
 
     for (const rewrite of WS_REWRITES) {
@@ -1028,6 +1079,12 @@ _fetchConfig()})();
     // (served from GAME_PATH/build/primus.js) instead of the emulator's 404.
     build = build.replace(/http:\/\/localhost:3000\/build\/primus\.js/g, PRIMUS_JS_URL)
     build = build.replace(/http:\/\/127\.0\.0\.1:3000\/build\/primus\.js/g, PRIMUS_JS_URL)
+    // Remote installs: r() resolves to EMU_BASE (e.g. https://play-cuervok.fun)
+    // so the runtime primus.js URL is EMU_BASE + /build/primus.js — serve the
+    // bundled engine.io build locally the same way.
+    if (EMU_BASE !== 'http://localhost:3000') {
+      build = build.split(`${EMU_BASE}/build/primus.js`).join(PRIMUS_JS_URL)
+    }
 
     // ─── makeUrlSticky: silence the expected pre-session warning ──────
     // The game's Primus connection code calls makeUrlSticky(url) which
@@ -1146,7 +1203,7 @@ _fetchConfig()})();
     // this at it made every interceptor redirect land on a Next.js 404 page
     // ("Unexpected token '<'" in the shop). Kept as fallback for installs
     // that only set CUV_SERVER_URL.
-    const AUTH_BASE = process.env.DOFEMU_BASE || process.env.CUV_SERVER_URL || 'http://localhost:3000'
+    const AUTH_BASE = EMU_BASE
 
     // Precalienta el flag de login nativo (config.json del emulador) para
     // que el primer /login/ankama ya decida con el valor real del server.
@@ -1176,7 +1233,13 @@ _fetchConfig()})();
           'http://localhost:3000/login/ankama*',
           'http://127.0.0.1:3000/login/ankama*',
           'https://localhost:3000/login/ankama*',
-          'https://127.0.0.1:3000/login/ankama*'
+          'https://127.0.0.1:3000/login/ankama*',
+          // Remote installs: the game's r() resolves to EMU_BASE, so
+          // primus.js and /login/ankama arrive on the public origin.
+          ...(EMU_BASE !== 'http://localhost:3000' ? [
+            `${EMU_BASE}/build/primus.js`,
+            `${EMU_BASE}/login/ankama*`
+          ] : [])
         ]
       },
       (details, callback) => {
@@ -1192,7 +1255,7 @@ _fetchConfig()})();
         // the emulator used to serve; Ankama's version doesn't speak engine.io
         // and the auth WebSocket handshake fails with ERR_FAILED) from the
         // client's own server instead.
-        if (url.pathname === '/build/primus.js' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
+        if (url.pathname === '/build/primus.js' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.origin === EMU_BASE)) {
           logger.info(`[REDIRECT] primus.js → ${PRIMUS_JS_URL}`)
           callback({ redirectURL: PRIMUS_JS_URL })
           return
@@ -1385,6 +1448,24 @@ _fetchConfig()})();
       },
       (details, callback) => {
         const requestHeaders = { ...(details.requestHeaders ?? {}) }
+        // Multi-tab: las pestañas extra del juego corren en orígenes
+        // loopback propios (127.0.0.1:8766-8769) para aislar su storage,
+        // pero el gate del emulador solo allow-listea el origen principal
+        // (LOCAL_SERVER_ORIGIN). Reescribimos ÚNICAMENTE el header Origin
+        // en requests dirigidos al emulador para que presenten el origen
+        // primario — el resto del handshake/petición queda intacto y el
+        // servidor no necesita cambios (su allow-list no se amplía).
+        const isEmuTarget = details.url.startsWith(EMU_BASE) ||
+          details.url.startsWith(EMU_BASE.replace(/^http/, 'ws'))
+        if (isEmuTarget) {
+          const originKey = Object.keys(requestHeaders).find((k) => k.toLowerCase() === 'origin')
+          const originVal = originKey ? requestHeaders[originKey] : undefined
+          if (originVal && typeof originVal === 'string' &&
+              (originVal.startsWith('http://127.0.0.1:') || originVal.startsWith('http://localhost:')) &&
+              originVal !== LOCAL_SERVER_ORIGIN) {
+            requestHeaders[originKey!] = LOCAL_SERVER_ORIGIN
+          }
+        }
         // Never touch WebSocket upgrade handshakes: stripping Sec-WebSocket-Key
         // / Sec-WebSocket-Version makes the server reject the upgrade and the
         // auth connection dies with net::ERR_FAILED. Electron reports the

@@ -1,6 +1,6 @@
 {
   "name": "cuervok",
-  "version": "0.1.1",
+  "version": "0.1.7",
   "private": true,
   "type": "module",
   "description": "Cuervok - Dofus Touch desktop client",
@@ -29,6 +29,7 @@
     "productName": "Cuervok",
     "icon": "resources/icon.png",
     "afterPack": "scripts/afterpack.cjs",
+    "npmRebuild": false,
     "publish": {
       "provider": "github",
       "owner": "Cuervok",
@@ -91,7 +92,7 @@
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.6.0",
     "electron": "^43.2.0",
-    "electron-builder": "^22.14.13",
+    "electron-builder": "^26.18.0",
     "javascript-obfuscator": "^5.5.0",
     "lucide-react": "^0.577.0",
     "postcss": "^8.5.8",

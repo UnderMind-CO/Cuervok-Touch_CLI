@@ -13,6 +13,9 @@ export interface ClientIntegrityStatus {
 
 export interface GameContext {
   gameSrc: string
+  /** Orígenes locales alternativos (mismo servidor, puertos extra) — uno por
+   *  pestaña del juego para aislar localStorage/IndexedDB/caches por cuenta. */
+  gameOrigins?: string[]
   characterImagesSrc: string
   windowId: number
   hash: string

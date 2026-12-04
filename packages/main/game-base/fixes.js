@@ -1703,75 +1703,6 @@ for (var id in events) {
     } catch (err) { /* retry en el próximo tick */ }
   }, 500);
 })();
-// ── $_jobsDiag_v1 — sonda de diagnóstico SOLO-CONSOLE ───────────────────
-// Contexto: la ventana de Oficios muestra los slots vacíos aunque el proxy
-// sirve gfx/jobs/{1..40}.png con 200 image/png y los items sí cargan.  Esta
-// sonda (no toca UI) remite a game-console.log el estado REAL del runtime:
-//   • Config.assetsUrl/uiUrl, wizAssets presente
-//   • jobOriginalOrder + iconId de los 6 primeros oficios
-//   • resultado crudo de assetPreloader.preloadImages(gfx/jobs/…)
-//   • backgroundImage aplicado a cada jobIcon tras _updateJobIcons()
-// Marca única: se auto-desactiva si liberas con doble llamada.
-;(function () {
-  if (window.$_jobsDiag_v1) return;
-  window.$_jobsDiag_v1 = true;
-  var tries = 0, pend = 0, pendTries = 0;
-  var timer = setInterval(function () {
-    var jd = window.gui && window.gui.playerData && window.gui.playerData.jobs;
-    if (jd && jd.jobOriginalOrder && jd.jobOriginalOrder.length) {
-      clearInterval(timer);
-      // el panel puede abrirse después del login: si no está abierto, reintentar
-      pendTries = 0;
-      var rep = function () { if (diag() === false && ++pendTries < 15) pend = setTimeout(rep, 4000); };
-      pend = setTimeout(rep, 12000);
-    } else if (++tries > 600) { clearInterval(timer); console.warn('[jobsDiag] jobs data never appeared'); }
-  }, 200);
-
-  function bgOf(w) {
-    try {
-      var ic = w && w.jobButtons && w.jobButtons[0] && w.jobButtons[0].getChild('jobIcon');
-      var root = ic && ic.icon && ic.icon.rootElement;
-      return root ? root.style.backgroundImage : '(no root)';
-    } catch (e) { return '(err ' + (e && e.message) + ')'; }
-  }
-  function diag() {
-    try {
-      var w0 = null;
-      try { w0 = window.gui.getWindow('jobs'); } catch (e0) {}
-      if (!w0 && window.gui && window.gui.windowsContainer) {
-        var kc = window.gui.windowsContainer;
-        var kk = kc && (kc._childrenList || kc.childrenList || kc.children);
-        if (kk) for (var j0 = 0; j0 < kk.length; j0++) if (kk[j0] && kk[j0].id === 'jobs') { w0 = kk[j0]; break; }
-      }
-      if (!w0) { console.warn('[jobsDiag] panel aún cerrado (reintentando)'); return false; }
-      var cfg = window.Config || {};
-      console.warn('[jobsDiag] assetsUrl=' + cfg.assetsUrl + ' uiUrl=' + cfg.uiUrl + ' wizAssets=' + (!!window.wizAssets));
-      var jd = window.gui.playerData.jobs || {};
-      var order = jd.jobOriginalOrder || [];
-      console.warn('[jobsDiag] order len=' + order.length + ' first12=' + order.slice(0, 12).join(','));
-      var list = jd.list || {};
-      var out = [], n = 0;
-      for (var k in list) {
-        if (n++ >= 8) break;
-        var it = list[k];
-        out.push(k + ':icon=' + (it.info && it.info.iconId != null ? it.info.iconId : 'MISSING') + ',spec=' + (it.info && it.info.specializationOfId != null ? it.info.specializationOfId : '-'));
-      }
-      console.warn('[jobsDiag] list ' + Object.keys(list).length + ' → ' + out.join(' | '));
-      var w = w0;
-      console.warn('[jobsDiag] panel wrapper jobButtons=' + (w.jobButtons || []).length + ' mark=' + (w._jobsPatchMark || '(none)') + ' hasJobMap=' + (!!w.jobMap));
-      console.warn('[jobsDiag] slot0 backgroundImage ANTES de recargar: ' + bgOf(w));
-      var ap = window.assetPreloader;
-      if (ap && ap.preloadImages) {
-        ap.preloadImages(['gfx/jobs/1.png', 'gfx/jobs/13.png', 'gfx/jobs/30.png'], function (res) {
-          console.warn('[jobsDiag] preloadImages res=' + JSON.stringify(res));
-          // estado del slot 0 tras una pasada de _updateJobIcons
-          if (w._updateJobIcons) { w._updateJobIcons(); console.warn('[jobsDiag] slot0 backgroundImage tras _updateJobIcons: ' + bgOf(w)); }
-        });
-      } else console.warn('[jobsDiag] assetPreloader.preloadImages AUSENTE');
-    } catch (e) { console.warn('[jobsDiag] error ' + (e && e.message)); }
-  }
-})();
-
 // ── $_jobsIconForce_v2 — fuerza el icono de cada slot de Oficios ─────────────
 // v2 (2026-10-27): v1 abandonaba el escaneo en el PRIMER avistamiento de la
 // ventana 'jobs' (clearInterval inmediato). Si esa primera pasada ocurría
@@ -2280,7 +2211,18 @@ for (var id in events) {
       rewardItem: 'Item #',
       prestigeNext: 'NEXT',
       prestigeDone: 'COMPLETED',
-      lockedName: '???'
+      lockedName: '???',
+      dexClickUnlock: 'Click to unlock with its card',
+      dexNoCard: 'You do not have this boss card in your inventory.',
+      dexNoCardCfg: 'This boss has no card configured.',
+      dexUsing: 'Using card…',
+      dexAddPoint: '+',
+      dexAddPointTip: 'Use a boss token',
+      dexNoToken: 'You do not have the boss token in your inventory.',
+      dexUseToken: 'Use token',
+      dexTokensLeft: 'you have {n}',
+      dexNoTokenCfg: 'This boss has no token configured.',
+      dexCellUseTip: 'Click to use a boss token on this boss'
     },
     es: {
       title: 'CuervoDex',
@@ -2308,7 +2250,18 @@ for (var id in events) {
       rewardItem: 'Objeto #',
       prestigeNext: 'SIGUIENTE',
       prestigeDone: 'COMPLETADO',
-      lockedName: '???'
+      lockedName: '???',
+      dexClickUnlock: 'Click para desbloquear con su carta',
+      dexNoCard: 'No tienes la carta de este jefe en el inventario.',
+      dexNoCardCfg: 'Este jefe no tiene carta configurada.',
+      dexUsing: 'Usando carta…',
+      dexAddPoint: '+',
+      dexAddPointTip: 'Usar una ficha de jefe',
+      dexNoToken: 'No tienes la ficha de jefe en el inventario.',
+      dexUseToken: 'Usar ficha',
+      dexTokensLeft: 'tienes {n}',
+      dexNoTokenCfg: 'Este jefe no tiene ficha configurada.',
+      dexCellUseTip: 'Click para usar una ficha de jefe en este jefe'
     },
     fr: {
       title: 'CuervoDex',
@@ -2336,7 +2289,18 @@ for (var id in events) {
       rewardItem: 'Objet n°',
       prestigeNext: 'SUIVANT',
       prestigeDone: 'TERMINÉ',
-      lockedName: '???'
+      lockedName: '???',
+      dexClickUnlock: 'Cliquer pour débloquer avec sa carte',
+      dexNoCard: "Vous n'avez pas la carte de ce boss dans votre inventaire.",
+      dexNoCardCfg: 'Ce boss n\'a pas de carte configurée.',
+      dexUsing: 'Utilisation de la carte…',
+      dexAddPoint: '+',
+      dexAddPointTip: 'Utiliser une fiche de boss',
+      dexNoToken: "Vous n'avez pas la fiche de boss dans votre inventaire.",
+      dexUseToken: 'Utiliser la fiche',
+      dexTokensLeft: 'vous en avez {n}',
+      dexNoTokenCfg: 'Ce boss n\'a pas de fiche configurée.',
+      dexCellUseTip: 'Cliquer pour utiliser une fiche de boss sur ce boss'
     },
     pt: {
       title: 'CuervoDex',
@@ -2364,7 +2328,18 @@ for (var id in events) {
       rewardItem: 'Item n°',
       prestigeNext: 'PRÓXIMO',
       prestigeDone: 'CONCLUÍDO',
-      lockedName: '???'
+      lockedName: '???',
+      dexClickUnlock: 'Clique para desbloquear com sua carta',
+      dexNoCard: 'Você não tem a carta deste chefe no inventário.',
+      dexNoCardCfg: 'Este chefe não tem carta configurada.',
+      dexUsing: 'Usando carta…',
+      dexAddPoint: '+',
+      dexAddPointTip: 'Usar uma ficha de chefe',
+      dexNoToken: 'Você não tem a ficha de chefe no inventário.',
+      dexUseToken: 'Usar ficha',
+      dexTokensLeft: 'você tem {n}',
+      dexNoTokenCfg: 'Este chefe não tem ficha configurada.',
+      dexCellUseTip: 'Clique para usar uma ficha de chefe neste chefe'
     }
   }
   function txt() { return I18N[LANG] || I18N.en }
@@ -2654,12 +2629,127 @@ for (var id in events) {
             // reset — nivel 1, stats base + scrolls, equipo des-equipado.
             // Confirmación nativa: la acción es destructiva e irreversible.
             if (!window.confirm(t.prestigeConfirm || 'Ascender ahora? El personaje volverá a nivel 1 sin equipo ni estadísticas (se conservan los puntos de pergamino).')) return
+            armLevelUpSuppress();
             send('PrestigeAscendRequestMessage', {})
           })
           card.appendChild(btn)
         }
         list.appendChild(card)
       })(prestiges[i])
+    }
+  }
+
+  // ── Click-to-unlock: boss bloqueado + carta en inventario ──────────
+  // El servidor manda cardItemGid por boss (CuervoDex.json).  Al clicar
+  // la silueta se busca la carta en el inventario (principal y del héroe)
+  // y se envía ObjectUseMessage{objectUID} — el flujo oficial
+  // (ItemUseManager → CuervoDexItemUse.UseCard) consume la carta, marca
+  // unlocked y reenvía CuervoDexStateMessage → la ventana se refresca sola.
+  function findCardUid(gid) {
+    var invs = []
+    try { var iv = window.gui.playerData.inventory; if (iv) invs.push(iv) } catch (e) {}
+    try { var hv = window.gui.playerData.heroInventory; if (hv) invs.push(hv) } catch (e) {}
+    for (var i = 0; i < invs.length; i++) {
+      var objs = invs[i].objects || {}
+      for (var k in objs) {
+        var it = objs[k]
+        if (it && Number(it.objectGID) === gid && (it.quantity || 1) > 0)
+          return it.objectUID || Number(k) || 0
+      }
+    }
+    return 0
+  }
+
+  function cdxHint(msg) {
+    if (!win || !win.rootElement) return
+    try {
+      var old = win.rootElement.querySelector('.cdxHintMsg')
+      if (old) old.remove()
+      var h = el('div', 'cdxHintMsg', msg)
+      win.rootElement.appendChild(h)
+      setTimeout(function () { h.classList.add('cdxHintShow') }, 20)
+      setTimeout(function () { h.remove() }, 2800)
+    } catch (e) {}
+  }
+
+  function tryUnlockBoss(b, cell) {
+    var t = txt()
+    var gid = b.cardItemGid || 0
+    if (!(gid > 0)) { cdxHint(t.dexNoCardCfg); return }
+    var uid = findCardUid(gid)
+    if (!uid) { cdxHint(t.dexNoCard); return }
+    try {
+      cell.classList.add('cdxBossUsing')
+      var nameEl = cell.querySelector('.cdxBossName')
+      if (nameEl) nameEl.textContent = t.dexUsing
+      send('ObjectUseMessage', { objectUID: uid })
+    } catch (e) { log('unlock send err ' + (e && e.message)) }
+  }
+
+  // ── Click-to-add-points: boss desbloqueado ─────────────────────────
+  // La ficha (tokenItemGid) puede ser compartida entre bosses — el
+  // servidor localiza la ficha por GID en el inventario y el bossId del
+  // request declara el destino.  Se puede usar desde el botón de la
+  // celda o haciendo click en cualquier parte del boss desbloqueado.
+  function canUseToken(b) {
+    return !!b && b.unlocked && (b.tokenItemGid || 0) > 0 &&
+      (b.points || 0) < (b.maxPoints || 0)
+  }
+
+  function tryUseToken(b) {
+    var t = txt()
+    if (!b || (b.tokenItemGid || 0) <= 0) { cdxHint(t.dexNoTokenCfg); return }
+    send('CuervoDexTokenUseRequestMessage', { bossId: b.bossId })
+  }
+
+  // ── Supresión del level-up popup en la ascensión ──────────────────
+  // El handler oficial de CharacterLevelChangedMessage actualiza
+  // characterBaseInformations.level y emite 'characterLevelUp', que abre
+  // la celebración de subida de nivel — diseñada para newLevel >
+  // oldLevel.  En la ascensión el nivel BAJA (200→1): el popup se rompe
+  // y deja la UI bloqueada (chat incluido).  Al pulsar ASCENDER se arma
+  // una flag y se envuelve emit() de los emisores probables para
+  // tragar el PRÓXIMO 'characterLevelUp': el nivel del HUD ya quedó
+  // actualizado por el handler oficial antes del emit, así que solo se
+  // omite la celebración.  La flag se desarma sola a los 15s por si el
+  // mensaje nunca llega.
+  var __cdxLevelUpArmed = false;
+  function armLevelUpSuppress() {
+    __cdxLevelUpArmed = true;
+    setTimeout(function () { __cdxLevelUpArmed = false }, 15000);
+    // Vía oficial: el cinematic de subida de nivel (scenario 37 →
+    // _levelUp) solo se reproduce si isBehaviourEnabled(17 /*
+    // DISABLE_LEVEL_FIGHT_POPUP */) es false.  Mientras la flag esté
+    // armada respondemos true para ese id — el resto de listeners de
+    // 'characterLevelUp' (notificaciones, iconos) siguen funcionando.
+    try {
+      var sm = window.gui && window.gui.scenarioManager;
+      if (sm && typeof sm.isBehaviourEnabled === 'function' && !sm.__cdxBehWrapped) {
+        var origBeh = sm.isBehaviourEnabled;
+        sm.isBehaviourEnabled = function (id) {
+          if (__cdxLevelUpArmed && id === 17) return true;
+          return origBeh.apply(this, arguments);
+        };
+        sm.__cdxBehWrapped = true;
+      }
+    } catch (e) { log('scenarioManager wrap err ' + (e && e.message)) }
+    var targets = [];
+    try { if (window.gui && window.gui.playerData) targets.push(window.gui.playerData) } catch (e) {}
+    try { if (window.gui) targets.push(window.gui) } catch (e) {}
+    try { if (window.dofus) targets.push(window.dofus) } catch (e) {}
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      if (!t || typeof t.emit !== 'function' || t.__cdxEmitWrapped) continue;
+      var orig = t.emit;
+      t.emit = function (ev) {
+        if (ev === 'characterLevelUp' && __cdxLevelUpArmed) {
+          __cdxLevelUpArmed = false;
+          log('level-up popup suprimido (ascensión)');
+          return;
+        }
+        return orig.apply(this, arguments);
+      };
+      t.__cdxEmitWrapped = true;
     }
   }
 
@@ -2674,7 +2764,16 @@ for (var id in events) {
     for (var i = 0; i < bosses.length; i++) {
       (function (b) {
         var locked = !b.unlocked
-        var cell = el('div', 'cdxBossCell' + (locked ? ' locked' : ' unlocked'))
+        var cell = el('div', 'cdxBossCell' + (locked ? ' locked cdxBossLocked' : ' unlocked'))
+        if (locked) {
+          cell.title = t.dexClickUnlock || ''
+          cell.addEventListener('click', function () { tryUnlockBoss(b, cell) })
+        } else if (canUseToken(b)) {
+          // Click en cualquier parte del boss desbloqueado = usar ficha.
+          cell.title = t.dexCellUseTip || ''
+          cell.classList.add('cdxBossCanUse')
+          cell.addEventListener('click', function () { tryUseToken(b) })
+        }
 
         var icon = el('div', 'cdxBossIcon' + (locked ? ' silhouette' : ''))
         var img = document.createElement('img')
@@ -2714,6 +2813,41 @@ for (var id in events) {
             if (pts > 0)
               cell.appendChild(el('div', 'cdxBossBonus cdxBossBonusTotal', t.dexBonusTotal + totParts.join(' · ')))
           }
+        }
+
+        // Botón de ficha: gasta una ficha de jefe en ESTE boss.  El
+        // tokenItemGid puede ser compartido entre bosses — el servidor
+        // localiza la ficha por GID y el bossId declara el destino.
+        // Muestra solo icono + contador de fichas en inventario
+        // (tokensAvailable lo rellena el servidor); el nombre del item
+        // no se muestra en la UI.
+        if ((b.tokenItemGid || 0) > 0 && (b.points || 0) < (b.maxPoints || 0)) {
+          var hasTok = (b.tokensAvailable || 0) > 0
+          var addBtn = el('div', 'cdxBossAdd' + (hasTok ? '' : ' cdxBossAddEmpty'),
+            (t.dexUseToken || 'Boost+'))
+          addBtn.title = (t.dexAddPointTip || '') +
+            (hasTok ? ' (' + (t.dexTokensLeft || '').replace('{n}', b.tokensAvailable) + ')' : ' — ' + (t.dexNoToken || ''))
+          if (b.tokenItemIcon) {
+            var ti = document.createElement('img')
+            ti.className = 'cdxTokenIcon'
+            ti.src = cdxAssetsBase() + '/gfx/items/' + b.tokenItemIcon + '.png'
+            ti.alt = ''
+            ti.onerror = function () { ti.style.display = 'none' }
+            addBtn.appendChild(ti)
+          }
+          var tl = el('span', 'cdxTokenLabel')
+          tl.textContent = t.dexAddPoint || '+'
+          addBtn.appendChild(tl)
+          if (hasTok) {
+            var tc = el('span', 'cdxTokenCount', '×' + b.tokensAvailable)
+            addBtn.appendChild(tc)
+          }
+          addBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation()
+            try { send('CuervoDexTokenUseRequestMessage', { bossId: b.bossId }) }
+            catch (e) { log('token use err ' + (e && e.message)) }
+          })
+          cell.appendChild(addBtn)
         }
 
         grid.appendChild(cell)
@@ -3441,4 +3575,582 @@ for (var id in events) {
   }
 
   setInterval(tick, POLL_MS)
+})()
+
+// ── Recompensas fijas de misiones (quest-editor xpFixed/kamasFixed) ──
+// Los pasos custom pueden llevar xpFixed/kamasFixed (cantidad literal). El
+// servidor los concede tal cual (QuestManager.GrantStepReward); aquí se
+// envuelven los calculadores oficiales para que el cliente muestre la MISMA
+// cifra en el libro de misiones en vez de la estimación por ratio.
+;(function () {
+  if (window.$_questFixedRewards) return
+  var tries = 0
+  var timer = setInterval(function () {
+    tries++
+    var m = window.$_questRewardsModule
+    if (m && typeof m.calculateStepXpRatio === 'function' && typeof m.calculateStepKamasRatio === 'function') {
+      clearInterval(timer)
+      if (window.$_questFixedRewards) return
+      window.$_questFixedRewards = true
+      var origXp = m.calculateStepXpRatio
+      var origKamas = m.calculateStepKamasRatio
+      m.calculateStepXpRatio = function (step) {
+        if (step && Number(step.xpFixed) > 0) return Math.floor(Number(step.xpFixed))
+        return origXp.apply(this, arguments)
+      }
+      m.calculateStepKamasRatio = function (step) {
+        if (step && Number(step.kamasFixed) > 0) return Math.floor(Number(step.kamasFixed))
+        return origKamas.apply(this, arguments)
+      }
+    } else if (tries > 150) {
+      clearInterval(timer)
+    }
+  }, 100)
+})()
+
+// ── HERO MANAGER — selector multi-héroe + focus + tabs oficiales ────────
+// El bundle oficial solo conoce UN héroe equipado (_equippedHeroId = el
+// último EquipHeroResponseMessage).  Con 2-3 héroes simultáneos (regla del
+// servidor: 2 sin VIP, 3 con VIP) esta ventana custom lista TODOS los
+// héroes de la cuenta y actúa como "focus": al elegir stats/equipo/
+// hechizos envía EquipAdditionalEntityRequestMessage (idempotente en el
+// servidor → re-envía el payload completo y re-bind del slot único) y
+// abre el tab oficial correspondiente del window equipEntity, que muestra
+// el héroe recién enfocado (stats, libro, inventario se re-streamean).
+// Unequip por héroe: UnequipAdditionalEntityRequestMessage con entityId.
+;(function () {
+  if (window.$_heroManagerUI_v1) return
+  window.$_heroManagerUI_v1 = true
+
+  var WINDOW_ID = 'heroManager'
+  var LOG = '[heroMgr]'
+  function log(m) { try { console.warn(LOG + ' ' + m) } catch (e) {} }
+
+  var LANG = (function () {
+    var l = 'en'
+    try {
+      var dl = window.dofus && window.dofus.lang
+      if (typeof dl === 'string' && dl) l = dl
+      else if (window.Config && window.Config.language) l = window.Config.language
+    } catch (err) {}
+    l = String(l).toLowerCase()
+    if (l.indexOf('es') === 0) return 'es'
+    if (l.indexOf('fr') === 0) return 'fr'
+    if (l.indexOf('pt') === 0) return 'pt'
+    return 'en'
+  })()
+
+  var I18N = {
+    en: {
+      title: 'Heroes',
+      empty: 'No heroes equipped.',
+      equipped: 'Equipped',
+      active: 'Active',
+      btnUnequip: 'Unequip',
+      selectHint: 'Select a hero to manage.'
+    },
+    es: {
+      title: 'Héroes',
+      empty: 'No hay héroes equipados.',
+      equipped: 'Equipado',
+      active: 'Activo',
+      btnUnequip: 'Desequipar',
+      selectHint: 'Selecciona un héroe para gestionar.'
+    },
+    fr: {
+      title: 'Héros',
+      empty: 'Aucun héros équipé.',
+      equipped: 'Équipé',
+      active: 'Actif',
+      btnUnequip: 'Déséquiper',
+      selectHint: 'Sélectionnez un héros à gérer.'
+    },
+    pt: {
+      title: 'Heróis',
+      empty: 'Nenhum herói equipado.',
+      equipped: 'Equipado',
+      active: 'Ativo',
+      btnUnequip: 'Desequipar',
+      selectHint: 'Selecione um herói para gerenciar.'
+    }
+  }
+  function txt() { return I18N[LANG] || I18N.en }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag)
+    if (className) node.className = className
+    if (text != null) node.textContent = text
+    return node
+  }
+  function send(type, data) {
+    try {
+      if (window.dofus && typeof window.dofus.sendMessage === 'function')
+        window.dofus.sendMessage(type, data || {})
+    } catch (err) { log('send ' + type + ' failed: ' + (err && err.message)) }
+  }
+
+  // ── Set de héroes equipados (multi-héroe) ──
+  // EquipHeroResponseMessage{returnCode:10, additionalEntityId} → añade.
+  // UnequipAdditionalEntityResponseMessage{returnCode:10, additionalEntityId}
+  // → quita (el servidor ahora envía el id; si falta, fallback al slot
+  // oficial del bundle).  Se limpia en disconnect; el resync del login
+  // (HeroResyncManager re-envía el equip de cada uno) lo reconstruye.
+  var equipped = {}
+  function isEquipped(id) { return !!equipped['h' + id] }
+  function markEquipped(id) { if (id > 0) equipped['h' + id] = true }
+  function unmarkEquipped(id) { if (id > 0) delete equipped['h' + id] }
+  function clearEquipped() { equipped = {} }
+
+  function heroData() {
+    return window.gui && window.gui.playerData && window.gui.playerData.heroData
+  }
+  function activeHeroId() {
+    try {
+      var hd = heroData()
+      return hd && typeof hd.getEquippedHeroId === 'function' ? hd.getEquippedHeroId() : -1
+    } catch (e) { return -1 }
+  }
+  function allHeroes() {
+    try {
+      var hd = heroData()
+      var list = hd && hd.getAllHeros && hd.getAllHeros()
+      return list || []
+    } catch (e) { return [] }
+  }
+
+  // ── Filtro hero-scoped por heroId ──
+  // El servidor ahora etiqueta HeroObject*/HeroStatsList/HeroSpellList con
+  // heroId (quién es el dueño real del dato).  El cliente oficial enruta
+  // TODOS al único inventario/personaje de héroe — con 2-3 conectados, un
+  // HeroObjectAddedMessage del héroe A aterrizaría en la vista del héroe B
+  // enfocado.  Solución sin tocar el bundle: envolver cm.emit y descartar
+  // los mensajes cuyo heroId no sea el del slot activo
+  // (heroData.getEquippedHeroId() — el "héroe enfocado").  heroId ausente/0
+  // pasa siempre (compat con servidor viejo).
+  var HERO_SCOPED_MSGS = {
+    HeroObjectAddedMessage: 1,
+    HeroObjectDeletedMessage: 1,
+    HeroObjectMovementMessage: 1,
+    HeroObjectQuantityMessage: 1,
+    HeroStatsListMessage: 1,
+    HeroSpellListMessage: 1
+  }
+  function installEmitFilter(cm) {
+    if (cm.__heroMgrEmitWrapped) return
+    var orig = cm.emit
+    if (typeof orig !== 'function') return
+    cm.__heroMgrEmitWrapped = true
+    cm.emit = function (ev) {
+      if (HERO_SCOPED_MSGS[ev]) {
+        try {
+          var m = arguments[1]
+          var hid = m && (m.heroId || 0)
+          var foc = activeHeroId()
+          if (hid > 0 && foc > 0 && hid !== foc) return false
+        } catch (e) {}
+      }
+      return orig.apply(this, arguments)
+    }
+  }
+
+  function wireProtocol() {
+    var cm = window.dofus && window.dofus.connectionManager
+    if (!cm || cm.__heroMgrWired) return
+    cm.__heroMgrWired = true
+    installEmitFilter(cm)
+    try {
+      cm.on('EquipHeroResponseMessage', function (m) {
+        try {
+          if (!m || m.returnCode !== 10) return
+          markEquipped(m.additionalEntityId)
+          refreshList()
+        } catch (e) {}
+      })
+      cm.on('UnequipAdditionalEntityResponseMessage', function (m) {
+        try {
+          if (!m || m.returnCode !== 10) return
+          var id = m.additionalEntityId > 0 ? m.additionalEntityId : activeHeroId()
+          unmarkEquipped(id)
+          refreshList()
+        } catch (e) {}
+      })
+      // Baseline AUTORITATIVO: el servidor adjunta equippedHeroIds (todos
+      // los héroes equipados) en HeroesListResponseMessage — campo custom
+      // que el bundle oficial ignora.  Los mensajes Equip/Unequip por sí
+      // solos no distinguen 2-3 simultáneos de forma fiable (el slot único
+      // _equippedHeroId solo refleja el último); la lista sí.
+      cm.on('HeroesListResponseMessage', function (m) {
+        try {
+          if (!m || !Array.isArray(m.equippedHeroIds)) return
+          equipped = {}
+          for (var i = 0; i < m.equippedHeroIds.length; i++) markEquipped(m.equippedHeroIds[i])
+          log('heroesList equipped=[' + m.equippedHeroIds.join(',') + ']')
+          refreshList()
+        } catch (e) {}
+      })
+    } catch (err) { log('wire failed ' + (err && err.message)) }
+  }
+
+  // El hook de disconnect puede correr antes de que window.gui exista —
+  // se reintenta en cada tick del boot hasta engancharlo una vez.
+  function wireGuiDisconnect() {
+    if (window.$_hmDiscWired) return
+    try {
+      if (window.gui && typeof window.gui.on === 'function') {
+        window.gui.on('disconnect', clearEquipped)
+        window.$_hmDiscWired = true
+      }
+    } catch (e) {}
+  }
+
+  // ── Focus: re-bind del slot único del cliente al héroe elegido ──
+  // enrollRequest del heroData oficial envía EquipAdditionalEntityRequest-
+  // Message{entityType:HERO(0), entityId}.  En el servidor el equip de un
+  // héroe YA conectado es idempotente: no toca persistencia ni mapa, solo
+  // re-envía el payload (EquipHeroResponse + stats + spells + inventario)
+  // → el slot _equippedHeroId/heroCharacterId queda apuntando a ESE héroe
+  // y las ventanas oficiales lo muestran.  Para un héroe NO equipado el
+  // mismo request lo equipa de verdad (sujeto al tope del servidor).
+  function focusHero(heroId, done) {
+    var finish = function () { try { if (done) done() } catch (e) {} }
+    if (activeHeroId() === heroId) return finish()
+    // Mensaje CRUDO, no heroData.enrollRequest: enrollRequest abre el popup
+    // de confirmación oficial cuando hay un COMPANION equipado
+    // (ui.hero.confirmEnroll) — inaceptable para un focus programático.
+    // El servidor trata el equip de un héroe ya conectado como idempotente:
+    // solo re-envía el payload (EquipHeroResponse + stats + spells +
+    // inventario completo) → re-bind del slot único a ESTE héroe.
+    var waited = false
+    try {
+      var hd = heroData()
+      if (hd && typeof hd.once === 'function') {
+        hd.once('equipSuccess', function () { if (!waited) { waited = true; finish() } })
+      }
+    } catch (e) {}
+    try {
+      send('EquipAdditionalEntityRequestMessage', { entityType: 0, entityId: heroId })
+    } catch (e) { return finish() }
+    setTimeout(function () { if (!waited) { waited = true; finish() } }, 2500)
+  }
+
+  // Tabs oficiales del héroe que gestionan DATOS del héroe (stats,
+  // inventario, hechizos).  El tab "hero" (roster/equip) NO se intercepta:
+  // es donde se equipan/desequipan héroes.
+  var HERO_MANAGE_TABS = {
+    heroCharacteristics: 1,
+    heroInventory: 1,
+    heroSpells: 1
+  }
+
+  function equippedCount() {
+    var n = 0
+    for (var k in equipped) if (equipped[k]) n++
+    return n
+  }
+
+  var pendingTab = ''        // tab oficial pedido antes de abrir el selector
+  var pendingParams = null   // params originales (tabParams.p. ej. spellId)
+
+  // Abre el tab oficial del héroe enfocado dentro de la ventana
+  // equipEntity por la vía ORIGINAL (sin pasar por el interceptor).
+  function openHeroTabOrig(tabId) {
+    var params = { tabId: tabId }
+    try { if (pendingParams && pendingParams.tabParams) params.tabParams = pendingParams.tabParams } catch (e) {}
+    try {
+      if (wm && typeof wm.__hmOrigOpen === 'function') {
+        wm.__hmOrigOpen.call(wm, 'equipEntity', params)
+        return
+      }
+    } catch (e) { log('origOpen equipEntity err ' + (e && e.message)) }
+    try {
+      if (window.gui && typeof window.gui.__hmOrigOpen === 'function')
+        window.gui.__hmOrigOpen.call(window.gui, 'equipEntity', params)
+    } catch (e) {}
+  }
+
+  // El usuario ya eligió en el selector: enfocar al héroe y abrir su UI.
+  function selectHero(heroId) {
+    var tab = pendingTab || 'heroInventory'
+    focusHero(heroId, function () {
+      openHeroTabOrig(tab)
+      closeWin()
+    })
+  }
+
+  function unequipHero(heroId) {
+    send('UnequipAdditionalEntityRequestMessage', { entityType: 0, entityId: heroId })
+  }
+
+  function closeWin() {
+    try {
+      if (wm && typeof wm.close === 'function') { wm.close(WINDOW_ID); return }
+    } catch (e) {}
+    try { if (win && typeof win.close === 'function') win.close() } catch (e) {}
+  }
+
+  // ── Interceptor del window manager ──
+  // Toda llamada oficial open("equipEntity",{tabId:heroX}) pasa por aquí
+  // (context menu del héroe, botones de features, links de chat...).  Si
+  // hay MÁS DE UN héroe equipado no sabemos a cuál se refería el usuario
+  // → en vez de abrir el tab del héroe activo, mostramos el selector.
+  // Con 0-1 equipados el flujo oficial sigue intacto (nada que elegir).
+  //
+  // El bundle llama s.open() donde `s` es el módulo 52 del webpack — NO
+  // necesariamente el objeto que findWm() devuelve ni window.gui.  Por eso
+  // envolvemos TODOS los exports de singletons que expongan .open() (más
+  // window.gui): sea cual sea el objeto que use el menú contextual, queda
+  // interceptado.  Dedup por identidad de objeto.
+  var interceptWired = false
+  function openTargets() {
+    var out = []
+    function push(t) {
+      if (t && typeof t.open === 'function' && out.indexOf(t) === -1) out.push(t)
+    }
+    push(wm)
+    push(window.gui)
+    try {
+      var req = window.singletons
+      if (req && req.c) {
+        for (var id in req.c) {
+          var ex = req.c[id] && req.c[id].exports
+          push(ex)
+        }
+      }
+    } catch (e) {}
+    return out
+  }
+  function installOpenInterceptor() {
+    var targets = openTargets()
+    var wrapped = 0
+    for (var i = 0; i < targets.length; i++) {
+      (function (t) {
+        if (t.__hmOrigOpen) return
+        t.__hmOrigOpen = t.open
+        t.open = function (id, params) {
+          try {
+            params = params || {}
+            if (id === 'equipEntity' && HERO_MANAGE_TABS[params.tabId]) {
+              var n = equippedCount()
+              log('open equipEntity tab=' + params.tabId + ' equipped=' + n)
+              if (n > 1) {
+                pendingTab = params.tabId
+                pendingParams = params
+                if (win) {
+                  if (wm && typeof wm.open === 'function') wm.open(WINDOW_ID)
+                  refreshList()
+                } else {
+                  log('selector win no disponible aún')
+                }
+                return // no abrir el tab oficial todavía
+              }
+            }
+          } catch (e) { log('intercept err ' + (e && e.message)) }
+          return t.__hmOrigOpen.apply(t, arguments)
+        }
+        wrapped++
+      })(targets[i])
+    }
+    if (wrapped) log('open() interceptado en ' + wrapped + ' objeto(s)')
+    // "Completo" cuando todos los candidatos actuales están envueltos —
+    // singletons pueden registrarse tarde; reintenta en cada tick.
+    interceptWired = targets.length > 0 && openTargets().every(function (t) { return !!t.__hmOrigOpen })
+  }
+
+  // ── Ventana ──
+  function findWm() {
+    try {
+      var req = window.singletons
+      if (req && req.c) {
+        for (var id in req.c) {
+          var ex = req.c[id] && req.c[id].exports
+          if (ex && typeof ex.addWindow === 'function' && typeof ex.open === 'function' &&
+              typeof ex.getWindow === 'function') return ex
+        }
+      }
+      if (window.gui && typeof window.gui.open === 'function' &&
+          typeof window.gui.getWindow === 'function' &&
+          typeof window.gui.arrangeOpeningWindow === 'function') return window.gui
+    } catch (e) {}
+    return null
+  }
+
+  var wm = null
+  var win = null
+  var registered = false
+
+  function HeroManagerWindow() {
+    var Base = window.$_baseWindowClass
+    Base.call(this, {
+      className: 'heroManagerWindow',
+      title: txt().title,
+      positionInfo: { left: 'c', top: 'c', width: 520, height: 560 }
+    })
+    this._hmBuild()
+  }
+  function buildWindowClass() {
+    var Base = window.$_baseWindowClass
+    if (!Base) return false
+    var oldProto = HeroManagerWindow.prototype
+    var proto = HeroManagerWindow.prototype = Object.create(Base.prototype)
+    proto.constructor = HeroManagerWindow
+    var names = Object.getOwnPropertyNames(oldProto)
+    for (var i = 0; i < names.length; i++) {
+      var k = names[i]
+      if (k !== 'constructor') proto[k] = oldProto[k]
+    }
+    return true
+  }
+
+  HeroManagerWindow.prototype._hmBuild = function () {
+    var body = this.windowBody && this.windowBody.rootElement
+    if (!body) { log('windowBody no disponible'); return }
+    var t = txt()
+
+    var list = el('div', 'hmList')
+    body.appendChild(list)
+
+    var hint = el('div', 'hmHint', t.selectHint)
+    body.appendChild(hint)
+
+    this.on('open', function () {
+      refreshList()
+      // La lista oficial solo se pide al abrir el tab "hero" del cliente —
+      // si nunca se abrió, _heroesList está vacío y la ventana saldría
+      // en blanco.  Pedirla siempre al abrir (idempotente en servidor).
+      try {
+        var hd = heroData()
+        if (hd && typeof hd.requestHeroList === 'function') hd.requestHeroList()
+        else send('HeroesListRequestMessage', {})
+        // Re-render cuando el servidor responda (listDataRefreshed es el
+        // evento oficial del módulo heroData).
+        if (hd && typeof hd.on === 'function' && !hd.__hmListHook) {
+          hd.__hmListHook = true
+          hd.on('listDataRefreshed', function () { refreshList() })
+        }
+      } catch (e) {}
+    })
+    this._hmList = list
+  }
+
+  // Solo héroes EQUIPADOS: el selector decide a cuál de los conectados
+  // aplicar la acción que el usuario pidió en la UI oficial.
+  function equippedHeroes() {
+    var out = []
+    var heroes = allHeroes()
+    for (var i = 0; i < heroes.length; i++) {
+      if (isEquipped(heroes[i].id)) out.push(heroes[i])
+    }
+    return out
+  }
+
+  function refreshList() {
+    if (!win || !win._hmList) return
+    var list = win._hmList
+    var t = txt()
+    list.innerHTML = ''
+    var heroes = equippedHeroes()
+    var act = activeHeroId()
+    if (!heroes.length) {
+      list.appendChild(el('div', 'hmEmpty', t.empty))
+      return
+    }
+    for (var i = 0; i < heroes.length; i++) {
+      (function (h) {
+        var row = el('div', 'hmRow')
+        var head = el('div', 'hmRowHead')
+        head.appendChild(el('div', 'hmName', h.name || ('#' + h.id)))
+        var meta = []
+        if (typeof h.level === 'number' && h.level > 0) meta.push('Nv ' + h.level)
+        if (h.id === act) meta.push(t.active)
+        head.appendChild(el('div', 'hmMeta', meta.join(' - ')))
+        var un = el('div', 'hmUnequip', t.btnUnequip)
+        un.addEventListener('click', function (e) {
+          e.stopPropagation()
+          unequipHero(h.id)
+        })
+        head.appendChild(un)
+        row.appendChild(head)
+        row.appendChild(el('div', 'hmBadge', t.equipped))
+        row.addEventListener('click', function () { selectHero(h.id) })
+        list.appendChild(row)
+      })(heroes[i])
+    }
+  }
+
+  function injectCss() {
+    if (document.getElementById('heroMgrCss')) return
+    var css = document.createElement('style')
+    css.id = 'heroMgrCss'
+    css.textContent = [
+      '.heroManagerWindow .windowBody{display:flex;flex-direction:column;gap:8px;padding:10px;}',
+      '.hmList{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px;}',
+      '.hmRow{display:flex;flex-direction:column;padding:8px 10px;border:1px solid #4a4237;border-radius:4px;cursor:pointer;background:rgba(0,0,0,.25);}',
+      '.hmRow:hover{background:rgba(255,255,255,.06);}',
+      '.hmRow.selected{border-color:#d4a24a;background:rgba(212,162,74,.12);}',
+      '.hmName{color:#e8e0d0;font-weight:bold;font-size:14px;}',
+      '.hmMeta{color:#9a917f;font-size:11px;margin-top:2px;}',
+      '.hmEmpty{color:#9a917f;text-align:center;padding:20px;}',
+      '.hmRowHead{display:flex;align-items:center;gap:8px;}',
+      '.hmRowHead .hmName{flex:1;}',
+      '.hmRowHead .hmMeta{margin-top:0;}',
+      '.hmBadge{color:#d4a24a;font-size:10px;border:1px solid #4a4237;border-radius:3px;padding:1px 6px;align-self:flex-start;}',
+      '.hmUnequip{flex:0 0 auto;font-size:11px;padding:4px 10px;border:1px solid #7a4a4a;border-radius:4px;cursor:pointer;color:#e0b0b0;background:rgba(0,0,0,.3);}',
+      '.hmUnequip:hover{background:rgba(160,60,60,.25);}',
+      '.hmHint{color:#9a917f;font-size:11px;text-align:center;}'
+    ].join('')
+    document.head.appendChild(css)
+  }
+
+  function registerWindow() {
+    var candidates = []
+    if (wm && typeof wm.addWindow === 'function') candidates.push(wm)
+    if (window.gui && typeof window.gui.addWindow === 'function' && candidates.indexOf(window.gui) === -1)
+      candidates.push(window.gui)
+    for (var i = 0; i < candidates.length; i++) {
+      try {
+        candidates[i].addWindow(WINDOW_ID, win, {})
+        wm = candidates[i]
+        return true
+      } catch (e) { log('addWindow err ' + (e && e.message)) }
+    }
+    return false
+  }
+
+  var tries = 0
+  var lastListCharId = 0
+  var timer = setInterval(function () {
+    if (++tries > 600) { clearInterval(timer); return }
+    try {
+      wireProtocol()
+      wireGuiDisconnect()
+      injectCss()
+      // Baseline del set de equipados: pedir la lista de héroes una vez por
+      // personaje entrado (la respuesta trae equippedHeroIds autoritativo).
+      // Sin esto el set solo se conocería tras el PRIMER equip/unequip.
+      try {
+        var pd = window.gui && window.gui.playerData
+        var cid = pd && (pd.id || (pd.characterBaseInformations && pd.characterBaseInformations.id))
+        if (cid && cid !== lastListCharId) {
+          lastListCharId = cid
+          send('HeroesListRequestMessage', {})
+          log('heroesList requested (char ' + cid + ')')
+        }
+      } catch (e) {}
+      // Heartbeat de diagnóstico: cada ~20s reporta el set de equipados.
+      if (tries % 28 === 0) log('hb equipped=' + equippedCount() + ' keys=' + Object.keys(equipped).join('|'))
+      if (!win) {
+        if (!window.$_baseWindowClass && tries === 60)
+          log('$_baseWindowClass no expuesto - falta el patch de game-window.ts')
+        if (!buildWindowClass()) return
+        try { win = new HeroManagerWindow() } catch (e) { log('new HeroManagerWindow err ' + (e && e.message)); return }
+      }
+      if (!wm) wm = findWm()
+      if (wm && !registered) registered = registerWindow()
+      // El interceptor NO depende de la ventana registrada: envolver
+      // open() solo necesita que existan los objetos — se instala en cada
+      // tick hasta cubrir todos los candidatos (singletons tardíos).
+      installOpenInterceptor()
+      if (registered && interceptWired) clearInterval(timer)
+    } catch (e) { log('boot err ' + (e && e.message)) }
+  }, 700)
 })()

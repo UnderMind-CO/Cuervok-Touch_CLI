@@ -248,8 +248,8 @@ function GameIframe({ tab, gameSrc, isVisible, onIframeRef }: { tab: GameTab; ga
         largeImageKey: 'dofus_logo',
         largeImageText: 'Dofus Touch — Cuervok',
         buttons: [
-          { label: 'Join Discord', url: 'https://discord.gg/fF9gjhtfuJ' },
-          { label: 'Website', url: 'https://cuervok.com' }
+          { label: 'Join Discord', url: 'https://discord.gg/4sJ4q5Nhp' },
+          { label: 'Website', url: 'https://play-cuervok.fun/play' }
         ]
       }))
     } catch {}
@@ -299,8 +299,8 @@ function GameIframe({ tab, gameSrc, isVisible, onIframeRef }: { tab: GameTab; ga
               smallImageText: className,
               startTimestamp: Date.now(),
               buttons: [
-                { label: 'Join Discord', url: 'https://discord.gg/hbKhGnQFM' },
-                { label: 'Website', url: 'https://cuervok.com' }
+                { label: 'Join Discord', url: 'https://discord.gg/4sJ4q5Nhp' },
+                { label: 'Website', url: 'https://play-cuervok.fun/play' }
               ]
             }))
           } catch {}
@@ -397,7 +397,7 @@ function GameIframe({ tab, gameSrc, isVisible, onIframeRef }: { tab: GameTab; ga
       <iframe
         ref={iframeRef}
         onLoad={handleLoad}
-        src={gameSrc + '?id=' + tab.id}
+        src={gameSrc + (gameSrc.includes('?') ? '&' : '?') + 'id=' + encodeURIComponent(tab.id)}
         style={{
           border: 'none',
           width: '100%',
@@ -425,6 +425,11 @@ export function GameScreen() {
   const { activeTeamId, teams, characterTabMap } = useTeamStore()
   const { setSettingsOpen } = useSettings()
   const [gameSrc, setGameSrc] = useState('')
+  const [gameOrigins, setGameOrigins] = useState<string[]>([])
+  // Origen (protocolo+host+puerto) asignado a cada tab: estable por tab.id
+  // para que el storage del juego quede aislado por cuenta aunque se
+  // reordenen las pestañas.
+  const tabOriginRef = useRef(new Map<string, string>())
   const [isMaximized, setIsMaximized] = useState(false)
   const [dragTabId, setDragTabId] = useState<string | null>(null)
   const [dragOverTabId, setDragOverTabId] = useState<string | null>(null)
@@ -670,6 +675,7 @@ export function GameScreen() {
       window.appInfo = { version: ctx.appVersion }
       ;(window as typeof window & { platform?: string }).platform = ctx.platform
       setGameSrc(ctx.gameSrc)
+      if (ctx.gameOrigins?.length) setGameOrigins(ctx.gameOrigins)
     })
   }, [])
 
@@ -1042,11 +1048,29 @@ export function GameScreen() {
       {clientIntegrity?.phase === 'modified' && <IntegrityBanner status={clientIntegrity} />}
       <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
         {tabs.map((tab) => {
+          // Cada tab vive en su propio origen (127.0.0.1:8765..8769): el
+          // storage del juego es por-origen, así cada cuenta mantiene su
+          // sesión HAAPI, manifiestos de assets y preferencias sin colisionar.
+          let tabGameSrc = gameSrc
+          if (gameOrigins.length) {
+            const map = tabOriginRef.current
+            const liveIds = new Set(tabs.map((t) => t.id))
+            for (const id of [...map.keys()]) if (!liveIds.has(id)) map.delete(id)
+            const claimed = new Set(
+              tabs.filter((t) => t.id !== tab.id).map((t) => map.get(t.id)).filter(Boolean) as string[]
+            )
+            let origin = map.get(tab.id)
+            if (!origin || claimed.has(origin)) {
+              origin = gameOrigins.find((o) => !claimed.has(o)) ?? gameOrigins[0]
+              map.set(tab.id, origin)
+            }
+            tabGameSrc = `${origin}/game/index.html?delayed=true`
+          }
           return (
             <div key={tab.id} style={{ position: 'absolute', inset: 0, display: tab.id === activeTabId ? 'block' : 'none' }}>
               <GameIframe
                 tab={tab}
-                gameSrc={gameSrc}
+                gameSrc={tabGameSrc}
                 isVisible={true}
                 onIframeRef={(el) => { iframeRefs.current[tab.id] = el }}
               />

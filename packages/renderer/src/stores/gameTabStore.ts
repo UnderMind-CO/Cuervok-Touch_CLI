@@ -241,10 +241,12 @@ export const useGameTabStore = create<GameTabState>()(
     {
       name: "cuervok-tabs",
       storage: createJSONStorage(() => electronStorage),
-      partialize: (state) => ({
-        ...state,
-        tabs: state.tabs.map(({ characterIcon: _, isLoading: __, isReady: ___, ...tab }) => tab),
-      }),
+      // Las tabs NO se persisten: cada arranque abre una sola pestaña
+      // limpia y el resto se crea manualmente con "+".  Los ids de tab se
+      // regeneran por sesión, así que restaurar tabs viejas solo revivía
+      // placeholders sin sesión (y cada una en su propio origen/origen
+      // de storage, quedaban duplicadas al reconectar cuentas).
+      partialize: () => ({ maxTabs: MAX_TABS }),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState as Partial<GameTabState>) || {};
         const hydratedTabs = Array.isArray(persisted.tabs)

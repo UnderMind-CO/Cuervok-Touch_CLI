@@ -1,0 +1,5 @@
+owner: Cuervok
+repo: Download-releases
+provider: github
+releaseType: release
+updaterCacheDirName: cuervok-updater

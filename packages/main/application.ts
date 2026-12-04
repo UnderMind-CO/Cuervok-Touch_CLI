@@ -158,6 +158,8 @@ const LOCAL_SERVER_PORT = 8765
 
 export class Application {
   private static _instance: Application | null = null
+  private static _extraServers: Server[] = []
+  private static _extraGamePorts: number[] = []
   private _gameWindow: GameWindow | null = null
   private _updaterWindow: UpdaterWindow | null = null
   private _appUpdater: AppUpdater | null = null
@@ -397,6 +399,29 @@ honoApp.get('/renderer/*', createStaticHandler(join(__dirname, '../renderer/'), 
       })
     })
 
+    // Web-edition asset URLs: the emulator's config.json rewrites
+    // assetsUrl/uiUrl to https://<emu>/<token>/assets|assets-ui and the
+    // game re-fetches that config itself (overwriting the boot override),
+    // so asset requests arrive here as /<token>/assets/... through the
+    // request interceptor. Route any single-segment prefix the same way —
+    // the token rotates server-side, don't hardcode it.
+    honoApp.get('/:prefix/assets/*', async (c) => {
+      const route = c.req.path.slice(c.req.path.indexOf('/assets/') + '/assets/'.length)
+      const result = await handleAssetRequest('assets', route)
+      if (result.status !== 200 || !result.body) return c.text('Asset not found', result.status as any)
+      return new Response(new Uint8Array(result.body), {
+        headers: { 'Content-Type': result.contentType, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=86400' }
+      })
+    })
+    honoApp.get('/:prefix/assets-ui/*', async (c) => {
+      const route = c.req.path.slice(c.req.path.indexOf('/assets-ui/') + '/assets-ui/'.length)
+      const result = await handleAssetRequest('ui', route)
+      if (result.status !== 200 || !result.body) return c.text('Asset not found', result.status as any)
+      return new Response(new Uint8Array(result.body), {
+        headers: { 'Content-Type': result.contentType, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=86400' }
+      })
+    })
+
     // Shop article images: /shopimg/{iconId}.png → gfx/items/{iconId}.png
     // from the local asset proxy (the in-game shop renders article tiles from
     // media[].url, which the emulator server fills with this route).
@@ -568,6 +593,32 @@ honoApp.get('/renderer/*', createStaticHandler(join(__dirname, '../renderer/'), 
       })
     })
 
+    // Multi-tab: cada pestaña del juego necesita su PROPIO origen para que
+    // localStorage/sessionStorage/IndexedDB/caches queden aislados por
+    // cuenta (el storage es por-origen, no por-iframe). Levantamos listeners
+    // extra en puertos loopback consecutivos sirviendo el MISMO handler.
+    const extraServers: Server[] = []
+    const extraPorts: number[] = []
+    for (let p = LOCAL_SERVER_PORT + 1; p <= LOCAL_SERVER_PORT + 4; p++) {
+      const xs = await new Promise<Server | null>((resolve) => {
+        try {
+          const s = serve({ fetch: honoApp.fetch, port: p, hostname: '127.0.0.1' }) as Server
+          s.on('listening', () => resolve(s))
+          s.on('error', () => resolve(null))
+        } catch { resolve(null) }
+      })
+      if (xs) {
+        const addr = xs.address() as AddressInfo | null
+        if (addr && typeof addr === 'object' && addr.port) {
+          extraServers.push(xs)
+          extraPorts.push(addr.port)
+        }
+      }
+    }
+    Application._extraServers = extraServers
+    Application._extraGamePorts = extraPorts
+    if (extraPorts.length) logger.info(`Multi-tab game origins: +${extraPorts.length} puertos (${extraPorts.join(', ')})`)
+
     Application._instance = new Application(server, hash)
   }
 
@@ -591,6 +642,13 @@ honoApp.get('/renderer/*', createStaticHandler(join(__dirname, '../renderer/'), 
 
   get localBase(): string {
     return `http://127.0.0.1:${this.serverPort}`
+  }
+
+  /** Orígenes del servidor local de juego: el principal + los extras
+   *  multi-tab. Cada pestaña usa uno distinto → storage aislado. */
+  get gameOrigins(): string[] {
+    return [this.serverPort, ...Application._extraGamePorts]
+      .map((p) => `http://127.0.0.1:${p}`)
   }
 
   run() {
@@ -718,6 +776,7 @@ honoApp.get('/renderer/*', createStaticHandler(join(__dirname, '../renderer/'), 
     ipcMain.handle(IPCEvents.GET_GAME_CONTEXT, (event) => {
       const context: GameContext = {
         gameSrc: `${this.localBase}/game/index.html?delayed=true`,
+        gameOrigins: this.gameOrigins,
         characterImagesSrc: `${this.localBase}/character-images/`,
         windowId: event.sender.id,
         hash: this._hash,
@@ -1061,6 +1120,11 @@ honoApp.get('/renderer/*', createStaticHandler(join(__dirname, '../renderer/'), 
 
   private _stopServer() {
     try { this._server.close() } catch { /* best-effort */ }
+    for (const s of Application._extraServers) {
+      try { s.close() } catch { /* best-effort */ }
+    }
+    Application._extraServers = []
+    Application._extraGamePorts = []
   }
 
   /** Ventana de bloqueo: única salida permitida (Cerrar → app.quit). */

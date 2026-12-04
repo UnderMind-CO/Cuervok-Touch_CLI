@@ -48,6 +48,11 @@ async function afterPack(context) {
     return
   }
 
+  // electron-builder ≥24 embebe el recurso de integridad ASAR en el ejecutable
+  // en todas las plataformas ("updating asar integrity executable resource"),
+  // así que el fuse puede ir activado siempre que haya asar.
+  const embedsAsarIntegrity = usesAsar
+
   // flipFuses exige el directorio o el binario; usar el binario directo.
   // Empaquetamos con Electron >= v28 → fuses v1 es el formato correcto.
   await flipFuses(executable, {
@@ -56,13 +61,13 @@ async function afterPack(context) {
     [FuseV1Options.EnableCookieEncryption]: true,
     [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
     [FuseV1Options.EnableNodeCliInspectArguments]: false,
-    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: usesAsar,
+    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: embedsAsarIntegrity,
     [FuseV1Options.OnlyLoadAppFromAsar]: usesAsar,
     [FuseV1Options.LoadBrowserProcessSpecificV8Snapshot]: false,
     [FuseV1Options.GrantFileProtocolExtraPrivileges]: false
   })
 
-  console.log(`[afterpack] Fuses aplicados a ${executable}: RunAsNode/NODE_OPTIONS/inspect desactivados, asar-only=${usesAsar}, cookie encryption ON.`)
+  console.log(`[afterpack] Fuses aplicados a ${executable}: RunAsNode/NODE_OPTIONS/inspect desactivados, asar-only=${usesAsar}, asar-integrity=${embedsAsarIntegrity} (solo macOS), cookie encryption ON.`)
 }
 
 module.exports = afterPack

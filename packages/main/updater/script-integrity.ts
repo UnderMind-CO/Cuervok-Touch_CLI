@@ -40,8 +40,8 @@ export interface ScriptIntegrityEntry {
  */
 export const GAME_SCRIPT_INTEGRITY: Record<string, ScriptIntegrityEntry> = {
   "build/script.js": {
-    "sha256": "c9ad9570e030f7bbc3264e24229d780f081c7be40e70a39c939a77b2a296b736",
-    "size": 5397557
+    "sha256": "1b82ed13d74dd7673c357724239fda0878ba50a3759263bf82940a108208460a",
+    "size": 5398030
   },
   "build/primus.js": {
     "sha256": "015f5f7d5d1b3f6fa5aa5a19acfbafbdc48e7d766366091dc030dfa73ff040a1",

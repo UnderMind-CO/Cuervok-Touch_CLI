@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Globe, Keyboard, Info, Download, LoaderCircle, ExternalLink } from 'lucide-react'
+import { Globe, Keyboard, Info, ExternalLink } from 'lucide-react'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { recordKeyCombo } from '@/hooks/use-hotkeys'
 import { HOTKEY_ACTIONS, HOTKEY_ACTION_LABELS, RESOLUTIONS, LANGUAGES } from '@cuervok/shared'
@@ -72,97 +72,24 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-const GAME_DATA_STORAGE_KEY = 'game_data_frozen_state'
-
 function GameDataSection() {
   const [frozenState, setFrozenState] = useState<{ frozen: boolean; buildVersion?: string; frozenAt?: string } | null>(null)
-  const [isDownloading, setIsDownloading] = useState(false)
-  const [progress, setProgress] = useState<{ message: string; percent: number } | null>(null)
 
   useEffect(() => {
     window.cuervok.checkGameFrozen().then(setFrozenState).catch(() => setFrozenState({ frozen: false }))
   }, [])
 
-  useEffect(() => {
-    const unsub = window.cuervok.onDownloadProgress((message, percent) => {
-      setProgress({ message, percent })
-    })
-    return unsub
-  }, [])
-
-  const handleRedownload = async () => {
-    const confirmed = window.confirm('This will re-download all game files. Current version will be lost. Continue?')
-    if (!confirmed) return
-
-    setIsDownloading(true)
-    setProgress({ message: 'Starting download...', percent: 0 })
-
-    try {
-      // First unfreeze, then re-download
-      await window.cuervok.unfreezeGame()
-      await window.cuervok.redownloadGame()
-      // Refresh frozen state after completion
-      const newState = await window.cuervok.checkGameFrozen()
-      setFrozenState(newState)
-    } catch (err) {
-      console.error('Re-download failed:', err)
-    } finally {
-      setIsDownloading(false)
-      setProgress(null)
-    }
-  }
-
   const buildVersion = frozenState?.buildVersion || '—'
 
   return (
-    <>
-      <Row label="Build version" desc="Frozen game version">
-        <span style={{ fontFamily: 'monospace', fontSize: 12, color: colors.textMuted }}>
-          {buildVersion}
-          {frozenState?.frozen && (
-            <span style={{ color: colors.accent, marginLeft: 6, fontSize: 10 }}>● Frozen</span>
-          )}
-        </span>
-      </Row>
-      <div style={{ padding: '8px 0' }}>
-        <button
-          onClick={handleRedownload}
-          disabled={isDownloading}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 6,
-            padding: '8px 16px', borderRadius: 6, fontSize: 12,
-            background: isDownloading ? colors.surfaceActive : colors.accent,
-            border: 'none', color: isDownloading ? colors.textDisabled : colors.white,
-            cursor: isDownloading ? 'not-allowed' : 'pointer',
-            transition: 'opacity 0.15s', fontWeight: 500,
-          }}
-        >
-          {isDownloading ? (
-            <LoaderCircle size={14} style={{ animation: 'cuervok-spin 1s linear infinite' }} />
-          ) : (
-            <Download size={14} />
-          )}
-          {isDownloading ? (progress?.message || 'Downloading...') : 'Re-download game data'}
-        </button>
-        {isDownloading && progress && (
-          <div style={{ marginTop: 8 }}>
-            <div style={{
-              height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.1)',
-              overflow: 'hidden'
-            }}>
-              <div style={{
-                width: `${progress.percent}%`, height: '100%',
-                borderRadius: 3, background: colors.accent,
-                transition: 'width 0.3s'
-              }} />
-            </div>
-            <div style={{ fontSize: 10, color: colors.textFaint, marginTop: 4 }}>
-              {progress.percent.toFixed(0)}%
-            </div>
-          </div>
+    <Row label="Build version" desc="Frozen game version">
+      <span style={{ fontFamily: 'monospace', fontSize: 12, color: colors.textMuted }}>
+        {buildVersion}
+        {frozenState?.frozen && (
+          <span style={{ color: colors.accent, marginLeft: 6, fontSize: 10 }}>● Frozen</span>
         )}
-      </div>
-    </>
+      </span>
+    </Row>
   )
 }
 
